@@ -37,7 +37,12 @@ export interface Client {
   email: string;
   phone?: string | null;
   pan?: string | null;
+  address_line1?: string | null;
+  address_line2?: string | null;
   city?: string | null;
+  state?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
   created_at: string;
 }
 
@@ -58,6 +63,16 @@ export interface DocumentItem {
   status: string;
   uploaded_at: string;
 }
+
+export const ENGAGEMENT_TYPES: { value: string; label: string }[] = [
+  { value: "income_tax_return", label: "Income Tax Return (Schedule FA / Capital Gains)" },
+  { value: "gst_return", label: "GST Return" },
+  { value: "tds_return", label: "TDS Return" },
+  { value: "bookkeeping", label: "Bookkeeping" },
+  { value: "statutory_audit", label: "Statutory Audit" },
+  { value: "advisory", label: "Advisory" },
+  { value: "other", label: "Other" },
+];
 
 export const api = {
   login: (email: string, password: string) =>

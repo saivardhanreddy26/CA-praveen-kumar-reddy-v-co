@@ -22,6 +22,12 @@ def upgrade() -> None:
     """Upgrade schema."""
     bind = op.get_bind()
 
+    # Each Enum below is used as an inline column type exactly once (in the
+    # add_column/create_table calls further down), which is what actually
+    # emits its CREATE TYPE. Do not also call .create() explicitly here —
+    # SQLAlchemy's table-create DDL hooks re-emit CREATE TYPE unconditionally
+    # for any inline Enum column, so a separate explicit create causes a
+    # duplicate-type error the moment the table is created.
     user_role = sa.Enum('admin', 'staff', 'client', name='user_role')
     document_type = sa.Enum(
         'broker_statement', 'form_16', 'form_26as', 'bank_statement',
@@ -42,11 +48,10 @@ def upgrade() -> None:
         'tds_liability', name='computation_type',
     )
 
-    for enum_type in (
-        user_role, document_type, document_status,
-        engagement_type, engagement_status, computation_type,
-    ):
-        enum_type.create(bind, checkfirst=True)
+    # user_role backs an ADD COLUMN, not a CREATE TABLE, so unlike the other
+    # enums it has no inline-table-create hook to auto-create it — do it
+    # explicitly here, just this once.
+    user_role.create(bind, checkfirst=True)
 
     # --- users: add role column (existing rows default to 'staff') ---
     op.add_column(

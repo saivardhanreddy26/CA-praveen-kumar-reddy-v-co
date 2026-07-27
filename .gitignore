@@ -7,5 +7,7 @@ backend/*.egg-info/
 frontend/node_modules/
 frontend/dist/
 Knowledge_base/.chroma_index/
+backend/uvicorn.log
+frontend/tsconfig.tsbuildinfo
 uploads/*
 !uploads/.gitkeep

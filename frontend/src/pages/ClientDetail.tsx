@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, DocumentItem, EngagementItem } from "../api";
+import { api, ENGAGEMENT_TYPES, DocumentItem, EngagementItem } from "../api";
+
+// Only Income Tax has a working LangGraph workflow wired up today (see
+// ARCHITECTURE.md — GST/TDS/Bookkeeping/Audit are scaffolds, not runnable yet).
+const RUNNABLE_ENGAGEMENT_TYPES = new Set(["income_tax_return"]);
 
 export default function ClientDetail() {
   const { clientId } = useParams();
@@ -13,6 +17,7 @@ export default function ClientDetail() {
 
   const [file, setFile] = useState<File | null>(null);
   const [docType, setDocType] = useState("broker_statement");
+  const [engagementType, setEngagementType] = useState(ENGAGEMENT_TYPES[0].value);
   const [periodLabel, setPeriodLabel] = useState("AY 2026-27");
   const [year, setYear] = useState(2025);
 
@@ -48,7 +53,7 @@ export default function ClientDetail() {
     try {
       await api.createEngagement({
         client_id: id,
-        engagement_type: "income_tax_return",
+        engagement_type: engagementType,
         period_label: periodLabel,
       });
       load();
@@ -83,9 +88,21 @@ export default function ClientDetail() {
 
       <div className="card">
         <h3>Engagements</h3>
+        <p>What does this client need done? Pick the service and the period it covers.</p>
         <form onSubmit={handleNewEngagement} className="form-row">
-          <input value={periodLabel} onChange={(e) => setPeriodLabel(e.target.value)} />
-          <button type="submit">New Income Tax engagement</button>
+          <select value={engagementType} onChange={(e) => setEngagementType(e.target.value)}>
+            {ENGAGEMENT_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <input
+            placeholder="Period (e.g. AY 2026-27, Jul-2026)"
+            value={periodLabel}
+            onChange={(e) => setPeriodLabel(e.target.value)}
+          />
+          <button type="submit">Create engagement</button>
         </form>
         <table>
           <thead>
@@ -155,12 +172,20 @@ export default function ClientDetail() {
                       <option value="" disabled>
                         Run for engagement...
                       </option>
-                      {engagements.map((eng) => (
-                        <option key={eng.id} value={eng.id}>
-                          {eng.period_label}
-                        </option>
-                      ))}
+                      {engagements
+                        .filter((eng) => RUNNABLE_ENGAGEMENT_TYPES.has(eng.engagement_type))
+                        .map((eng) => (
+                          <option key={eng.id} value={eng.id}>
+                            {eng.period_label} ({eng.engagement_type})
+                          </option>
+                        ))}
                     </select>
+                    {engagements.length > 0 &&
+                      engagements.every((eng) => !RUNNABLE_ENGAGEMENT_TYPES.has(eng.engagement_type)) && (
+                        <span className="hint">
+                          No runnable engagement yet — only Income Tax Return is automated so far.
+                        </span>
+                      )}
                   </div>
                 </td>
               </tr>

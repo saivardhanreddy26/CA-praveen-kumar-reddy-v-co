@@ -83,3 +83,10 @@ button:hover {
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
+
+.hint {
+  font-size: 12px;
+  color: #666;
+  display: block;
+  margin-top: 4px;
+}
