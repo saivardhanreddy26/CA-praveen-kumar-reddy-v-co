@@ -12,7 +12,10 @@ from __future__ import annotations
 import base64
 import json
 
-from app.prompts.extraction_prompts import BROKER_STATEMENT_EXTRACTION_SYSTEM_PROMPT
+from app.prompts.extraction_prompts import (
+    BROKER_STATEMENT_EXTRACTION_SYSTEM_PROMPT,
+    GST_INVOICE_EXTRACTION_SYSTEM_PROMPT,
+)
 
 
 def _client_and_model():
@@ -32,10 +35,11 @@ def _client_and_model():
     return Anthropic(api_key=settings.ANTHROPIC_API_KEY), settings.ANTHROPIC_MODEL
 
 
-def extract_from_pdf(pdf_path: str) -> dict:
-    """Sends the PDF to Claude and returns the parsed JSON dict described in
-    BROKER_STATEMENT_EXTRACTION_SYSTEM_PROMPT. Raises ValueError if the
-    model's response isn't valid JSON (rather than silently guessing)."""
+def _extract_pdf_with_prompt(pdf_path: str, system_prompt: str, user_text: str) -> dict:
+    """Shared Claude-PDF-extraction call: sends the PDF plus a system prompt
+    describing the exact JSON shape wanted, and parses the response as JSON.
+    Raises ValueError if the model's response isn't valid JSON (rather than
+    silently guessing)."""
     client, model = _client_and_model()
 
     with open(pdf_path, "rb") as f:
@@ -44,7 +48,7 @@ def extract_from_pdf(pdf_path: str) -> dict:
     message = client.messages.create(
         model=model,
         max_tokens=4096,
-        system=BROKER_STATEMENT_EXTRACTION_SYSTEM_PROMPT,
+        system=system_prompt,
         messages=[
             {
                 "role": "user",
@@ -59,7 +63,7 @@ def extract_from_pdf(pdf_path: str) -> dict:
                     },
                     {
                         "type": "text",
-                        "text": "Extract the structured data from this statement as specified.",
+                        "text": user_text,
                     },
                 ],
             }
@@ -82,3 +86,23 @@ def extract_from_pdf(pdf_path: str) -> dict:
         raise ValueError(
             f"Model did not return valid JSON. First 500 chars:\n{raw_text[:500]}"
         ) from e
+
+
+def extract_from_pdf(pdf_path: str) -> dict:
+    """Sends a broker/RSU statement PDF to Claude and returns the parsed JSON
+    dict described in BROKER_STATEMENT_EXTRACTION_SYSTEM_PROMPT."""
+    return _extract_pdf_with_prompt(
+        pdf_path,
+        BROKER_STATEMENT_EXTRACTION_SYSTEM_PROMPT,
+        "Extract the structured data from this statement as specified.",
+    )
+
+
+def extract_gst_invoices_from_pdf(pdf_path: str) -> dict:
+    """Sends a GST invoice PDF (sales or purchase) to Claude and returns the
+    parsed JSON dict described in GST_INVOICE_EXTRACTION_SYSTEM_PROMPT."""
+    return _extract_pdf_with_prompt(
+        pdf_path,
+        GST_INVOICE_EXTRACTION_SYSTEM_PROMPT,
+        "Extract the structured invoice data from this document as specified.",
+    )

@@ -123,6 +123,26 @@ export const api = {
       body: JSON.stringify({ document_id: documentId, engagement_id: engagementId, year }),
     }),
 
+  runGST: (
+    engagementId: number,
+    periodLabel: string,
+    salesDocumentId: number | null,
+    purchaseDocumentId: number | null
+  ) =>
+    request<{
+      gst_computation_id: number | null;
+      report_path: string;
+      errors: string[];
+    }>("/tax/gst/run", {
+      method: "POST",
+      body: JSON.stringify({
+        engagement_id: engagementId,
+        period_label: periodLabel,
+        sales_document_id: salesDocumentId,
+        purchase_document_id: purchaseDocumentId,
+      }),
+    }),
+
   downloadReportUrl: (computationId: number) => `/api/tax/report/${computationId}/download`,
 
   chat: (question: string) =>

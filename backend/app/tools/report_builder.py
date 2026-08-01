@@ -16,6 +16,7 @@ from openpyxl.utils import get_column_letter
 
 from app.tools.schedule_fa import ScheduleFAResult
 from app.tools.capital_gains import LotGainResult
+from app.tools.gst import GSTLiabilityResult, ITCResult
 
 FONT = "Arial"
 _blue = Font(name=FONT, color="0000FF")
@@ -125,6 +126,111 @@ def build_schedule_cg_sheet(wb: Workbook, results: list[LotGainResult]):
     for i, w in enumerate(widths):
         ws.column_dimensions[get_column_letter(1 + i)].width = w
     return ws
+
+
+def build_gst_summary_sheet(
+    wb: Workbook,
+    liability: GSTLiabilityResult | None,
+    itc: ITCResult | None,
+    period_label: str,
+):
+    ws = wb.create_sheet("GST Summary")
+    ws.sheet_view.showGridLines = False
+    ws["A1"] = f"GST Summary - {period_label}"
+    ws["A1"].font = Font(name=FONT, bold=True, size=13)
+    ws.merge_cells("A1:F1")
+
+    row = 3
+    ws.cell(row=row, column=1, value="Outward Supplies").font = _bold
+    row += 1
+    if liability and liability.per_supply:
+        headers = ["Description", "Taxable Value (INR)", "GST Rate", "Tax (INR)"]
+        _header_row(ws, row, headers)
+        row += 1
+        for s in liability.per_supply:
+            ws.cell(row=row, column=1, value=s["description"]).border = _border
+            ws.cell(row=row, column=2, value=s["taxable_value"]).border = _border
+            ws.cell(row=row, column=2).number_format = "#,##0"
+            ws.cell(row=row, column=3, value=s["gst_rate"]).border = _border
+            ws.cell(row=row, column=3).number_format = "0%"
+            ws.cell(row=row, column=4, value=s["tax"]).border = _border
+            ws.cell(row=row, column=4).number_format = "#,##0"
+            row += 1
+    else:
+        ws.cell(row=row, column=1, value="(none uploaded this run)").font = Font(name=FONT, italic=True)
+        row += 1
+
+    row += 1
+    ws.cell(row=row, column=1, value="Input Tax Credit (Inward Supplies)").font = _bold
+    row += 1
+    if itc and itc.per_supply:
+        headers = ["Description", "Supplier GSTIN", "Taxable Value (INR)", "GST Rate", "Tax (INR)", "Eligible?", "Reason if blocked"]
+        _header_row(ws, row, headers)
+        row += 1
+        for s in itc.per_supply:
+            values = [
+                s["description"], s.get("supplier_gstin") or "", s["taxable_value"],
+                s["gst_rate"], s["tax"], "Yes" if s["eligible"] else "No", s.get("reason") or "",
+            ]
+            for j, v in enumerate(values):
+                c = ws.cell(row=row, column=1 + j, value=v)
+                c.border = _border
+                if j == 2 or j == 4:
+                    c.number_format = "#,##0"
+                if j == 3:
+                    c.number_format = "0%"
+                if j == 5 and v == "No":
+                    c.font = Font(name=FONT, color="9C0006")
+            row += 1
+    else:
+        ws.cell(row=row, column=1, value="(none uploaded this run)").font = Font(name=FONT, italic=True)
+        row += 1
+
+    row += 1
+    ws.cell(row=row, column=1, value="Net Summary").font = _bold
+    row += 1
+    summary_rows = [
+        ("Total Output Tax", liability.output_tax if liability else 0.0),
+        ("Total Eligible ITC", itc.total_eligible_itc if itc else 0.0),
+        ("Total Blocked/Ineligible ITC (excluded)", itc.total_blocked_itc if itc else 0.0),
+        ("Net GST Payable", liability.net_payable if liability else -(itc.total_eligible_itc if itc else 0.0)),
+    ]
+    for label, value in summary_rows:
+        ws.cell(row=row, column=1, value=label).font = _bold if label == "Net GST Payable" else _black
+        c = ws.cell(row=row, column=2, value=value)
+        c.number_format = "#,##0"
+        c.font = _bold if label == "Net GST Payable" else _black
+        row += 1
+
+    if itc and itc.per_supply:
+        note_row = row + 1
+        ws.cell(
+            row=note_row, column=1,
+            value=("ITC eligibility above is a first-pass check (valid tax invoice + Section 17(5) "
+                   "keyword screen only). Confirm each 'Eligible' item against GSTR-2B, actual receipt "
+                   "of goods/services, and the 180-day payment rule before filing."),
+        ).font = Font(name=FONT, italic=True, size=9, color="9C0006")
+        ws.cell(row=note_row, column=1).fill = _note_fill
+        ws.merge_cells(f"A{note_row}:G{note_row + 1}")
+
+    widths = [30, 18, 18, 12, 14, 10, 40]
+    for i, w in enumerate(widths):
+        ws.column_dimensions[get_column_letter(1 + i)].width = w
+    return ws
+
+
+def build_gst_workbook(
+    liability: GSTLiabilityResult | None,
+    itc: ITCResult | None,
+    period_label: str,
+    out_path: str,
+) -> str:
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    wb = Workbook()
+    wb.remove(wb.active)
+    build_gst_summary_sheet(wb, liability, itc, period_label)
+    wb.save(out_path)
+    return out_path
 
 
 def build_workbook(
